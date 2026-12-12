@@ -17,39 +17,32 @@ export function renderHeader() {
   const activeS = getActiveSemester(state);
 
   yTabs.innerHTML = `
-    ${state.years.map((y) => {
-      const isActive = activeY && y.id === activeY.id;
-      return `
-        <div class="inline-flex items-center rounded-full border shrink-0 ${isActive ? '' : ''}"
-             style="${isActive
-               ? 'background-color: var(--accent); color: var(--accent-text); border-color: var(--accent);'
-               : 'background-color: var(--bg-nested); color: var(--text-muted); border-color: var(--border);'}">
-          <button
-            type="button"
-            data-action="select-year"
-            data-year-id="${y.id}"
-            data-dblclick-action="edit-year"
-            class="pill-btn px-3 py-1.5 text-xs font-semibold rounded-l-full"
-            title="Afficher ${escapeHtml(y.name)} (double-clic pour modifier)"
-          >${escapeHtml(y.name)}</button>
-          <button
-            type="button"
-            data-action="edit-year"
-            data-year-id="${y.id}"
-            class="px-2 py-1.5 text-[11px] rounded-r-full opacity-80 hover:opacity-100"
-            title="Modifier l'année"
-            aria-label="Modifier l'année ${escapeHtml(y.name)}"
-          >✎</button>
-        </div>
-      `;
-    }).join('')}
-    <button
-      type="button"
-      data-action="new-year"
-      class="pill-btn px-3 py-1.5 rounded-full text-xs font-semibold shrink-0"
-      style="color: var(--text-muted); border: 1px dashed var(--border-strong);"
-      title="Ajouter une année"
-    >+ Année</button>
+    <div class="flex items-center gap-1.5 min-w-0">
+      <label class="sr-only" for="year-select">Année</label>
+      <select id="year-select" data-action-change="select-year" class="t-input rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold min-w-[96px] max-w-[180px]">
+        ${(state.years || []).map((y) => `
+          <option value="${y.id}" ${activeY && y.id === activeY.id ? 'selected' : ''}>${escapeHtml(y.name)}</option>
+        `).join('')}
+      </select>
+      <button
+        type="button"
+        data-action="edit-year"
+        data-year-id="${activeY?.id || ''}"
+        class="t-btn-subtle icon-btn rounded-xl shrink-0"
+        title="Modifier l'année sélectionnée"
+        aria-label="Modifier l'année sélectionnée"
+        ${!activeY ? 'disabled' : ''}
+        style="color: var(--text-muted);"
+      >✎</button>
+      <button
+        type="button"
+        data-action="new-year"
+        class="t-btn-subtle icon-btn rounded-xl shrink-0"
+        title="Nouvelle année"
+        aria-label="Nouvelle année"
+        style="color: var(--text-muted);"
+      >+</button>
+    </div>
   `;
 
   const curTheme = state.theme || 'espresso';
@@ -112,6 +105,7 @@ export function renderHeader() {
   `;
 
   const navItems = [
+    { id: 'overview', label: "Vue d'ensemble", short: "Vue d'ensemble" },
     { id: 'modules', label: 'Modules & Notes', short: 'Modules' },
     { id: 'simulator', label: 'Simulateur', short: 'Simulateur' },
     { id: 'rules', label: 'Règles & Données', short: 'Règles' },

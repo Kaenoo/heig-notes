@@ -24,11 +24,13 @@ export function renderKPIStrip() {
     pendingEvals += res.totalPending;
 
     if (res.status === 'VALIDE') ectsAcquis += e;
-    else if (res.status === 'EN_COURS') ectsEnCours += e;
-    else if (res.status === 'ECHEC' || res.status === 'ECHEC_COMP') failCount++;
+    else if (res.status === 'EN_COURS') {
+      // Count as "en cours" for display, but if it already passes validation rule, count as on-track.
+      if (res.rounded05 !== null && res.rounded05 + 1e-9 >= res.passThresh && !res.failedComp) ectsEnCours += e;
+    } else if (res.status === 'ECHEC' || res.status === 'ECHEC_COMP') failCount++;
 
-    if (res.rounded10 !== null && e > 0) {
-      sumW += res.rounded10 * e;
+    if (res.rounded05 !== null && e > 0) {
+      sumW += res.rounded05 * e;
       sumEcts += e;
     }
   }
@@ -38,7 +40,8 @@ export function renderKPIStrip() {
     for (const s of year.semesters || []) {
       for (const m of (s.modules || [])) {
         const r = calcModule(m, simMap);
-        if (r.status === 'VALIDE' || r.status === 'EN_COURS') ectsYearValid += Number(m.ects) || 0;
+        const passes = r.rounded05 !== null && r.rounded05 + 1e-9 >= r.passThresh && !r.failedComp;
+        if (r.status === 'VALIDE' || (r.status === 'EN_COURS' && passes)) ectsYearValid += Number(m.ects) || 0;
       }
     }
   }

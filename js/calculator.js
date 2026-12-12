@@ -126,6 +126,11 @@ export function calcUnit(unit, simMap = null) {
   return { exact, rounded, pendingCount, course, lab, sumWeight };
 }
 
+export function round05(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  return Math.round((v + 1e-9) * 2) / 2;
+}
+
 export function calcModule(mod, simMap = null) {
   let sumW = 0;
   let sumWeight = 0;
@@ -144,7 +149,8 @@ export function calcModule(mod, simMap = null) {
   }
 
   const exact = sumWeight > 0 ? sumW / sumWeight : null;
-  const rounded10 = exact !== null ? round10(exact) : null;
+  const rounded05 = exact !== null ? round05(exact) : null;
+  const rounded10 = exact !== null ? round10(exact) : null; // legacy alias (kept for safety)
 
   let status = 'INCOMPLET';
   let statusLabel = 'Incomplet';
@@ -166,10 +172,11 @@ export function calcModule(mod, simMap = null) {
     statusLabel = 'Incomplet';
     statusTone = 'neutral';
   } else if (totalPending > 0) {
+    // "En cours" but still considered on track for ECTS if it currently passes validation rule.
     status = 'EN_COURS';
     statusLabel = failedComp ? 'À risque (compensation)' : 'En cours';
     statusTone = failedComp ? 'bad' : 'warn';
-  } else if (rounded10 + 1e-9 >= passThresh && !failedComp) {
+  } else if (rounded05 + 1e-9 >= passThresh && !failedComp) {
     status = 'VALIDE';
     statusLabel = 'Validé';
     statusTone = 'good';
@@ -181,6 +188,7 @@ export function calcModule(mod, simMap = null) {
 
   return {
     exact,
+    rounded05,
     rounded10,
     status,
     statusLabel,
@@ -219,9 +227,11 @@ export function calcMinRequiredForGrade(mod, unit, item, simMap = null, targetMo
 
   const unitComp = findMin(({ unitRes }) => unitRes.exact !== null && unitRes.exact + 1e-9 >= compThresh);
   const unit4 = findMin(({ unitRes }) => unitRes.exact !== null && unitRes.exact + 1e-9 >= 4.0);
+  // Module validation uses final module rounding to 0.5 (>=3.75 rounds to 4.0)
   const modVal = findMin(({ unitRes, modRes }) =>
     modRes.exact !== null
-    && modRes.exact + 1e-9 >= targetModGrade
+    && modRes.rounded05 !== null
+    && modRes.rounded05 + 1e-9 >= targetModGrade
     && unitRes.exact !== null
     && unitRes.exact + 1e-9 >= compThresh
   );

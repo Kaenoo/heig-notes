@@ -72,7 +72,7 @@ function renderModuleCard(mod, simMap, expandedUnits) {
                 <span class="hidden sm:inline">·</span>
                 <span>
                   Moyenne :
-                  <strong class="text-sm" style="color: ${gradeColor(modRes.rounded10)};">${fmt(modRes.rounded10, 1)}</strong>
+                  <strong class="text-sm" style="color: ${gradeColor(modRes.rounded05)};">${fmt(modRes.rounded05, 1)}</strong>
                   ${modRes.exact !== null ? `<span style="color: var(--text-faint);">(${fmt(modRes.exact, 2)})</span>` : ''}
                 </span>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="background-color: ${pillBg}; color: ${pillCol};">

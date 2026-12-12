@@ -112,8 +112,8 @@ function renderSimModuleGroup(mod, items, modRes, simMap, simTargetGrade, simGra
         </div>
         <div class="md:text-right shrink-0">
           <div class="text-[11px]" style="color: var(--text-muted);">Moyenne module</div>
-          <div class="text-xl font-extrabold" style="color: ${gradeColor(modRes.rounded10)};">
-            ${fmt(modRes.rounded10, 1)} <span class="text-xs font-normal" style="color: var(--text-faint);">(${fmt(modRes.exact, 2)})</span>
+          <div class="text-xl font-extrabold" style="color: ${gradeColor(modRes.rounded05)};">
+            ${fmt(modRes.rounded05, 1)} <span class="text-xs font-normal" style="color: var(--text-faint);">(${fmt(modRes.exact, 2)})</span>
           </div>
         </div>
       </div>

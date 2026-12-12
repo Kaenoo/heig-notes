@@ -7,6 +7,7 @@ import { renderHeader, bindHeaderEvents } from './ui/header.js';
 import { renderModulesView } from './ui/modules.js';
 import { renderSimulatorView } from './ui/simulator.js';
 import { renderRulesView } from './ui/rules.js';
+import { renderOverview } from './ui/overview.js';
 
 function init() {
   // Load state
@@ -14,8 +15,7 @@ function init() {
   app.setState(loaded, { silent: true });
   // Restore active view from persisted state
   if (loaded && typeof loaded.activeView === 'string') {
-    app.setCurrentView(['modules', 'simulator', 'rules'].includes(loaded.activeView) ? loaded.activeView : 'modules');
-    // setCurrentView notified no subscribers yet, but also mutated state; that's fine.
+    app.setCurrentView(['overview', 'modules', 'simulator', 'rules'].includes(loaded.activeView) ? loaded.activeView : 'overview');
   }
   // Load prefs
   const prefs = loadPrefs();
@@ -67,8 +67,10 @@ export function render() {
     main.innerHTML = renderSimulatorView();
   } else if (view === 'rules') {
     main.innerHTML = renderRulesView();
-  } else {
+  } else if (view === 'modules') {
     main.innerHTML = renderModulesView();
+  } else {
+    main.innerHTML = renderOverview();
   }
 }
 
@@ -78,7 +80,11 @@ function bindGlobalEvents() {
     const actionEl = e.target.closest('[data-action]');
     if (!actionEl) return;
     const action = actionEl.dataset.action;
-    // avoid handling modal confirm/close here? modal has own handler; but it's fine if single.
+    // For row click (open-year), ignore clicks that originated on another action button (edit/delete etc.)
+    if (action === 'open-year') {
+      const innerAction = e.target.closest('[data-action]');
+      if (innerAction && innerAction !== actionEl) return;
+    }
     if (handleAction(action, actionEl, e) === true) {
       e.preventDefault();
     }
@@ -138,6 +144,20 @@ function handleAction(action, el) {
       render();
       return true;
     }
+    case 'open-year': {
+      const yearId = el.dataset.yearId;
+      // don't trigger when clicking action buttons inside row
+      // (handled by event target check in caller) 
+      app.patchState((s) => {
+        s.activeYearId = yearId;
+        const y = s.years.find((yy) => yy.id === yearId) || s.years[0];
+        s.activeSemesterId = y?.semesters[0]?.id || null;
+        s.activeView = 'modules';
+      });
+      app.setCurrentView('modules');
+      render();
+      return true;
+    }
     case 'select-semester': {
       const semId = el.dataset.semesterId;
       app.patchState((s) => { s.activeSemesterId = semId; });
@@ -157,13 +177,23 @@ function handleAction(action, el) {
       }
       return true;
     }
+    case 'go-overview': {
+      app.setCurrentView('overview');
+      saveState(app.getState());
+      render();
+      return true;
+    }
     case 'set-theme': {
       const themeId = el.dataset.themeId;
       setTheme(themeId);
       return true;
     }
     case 'new-year': openNewYearModal(); return true;
-    case 'edit-year': openEditYearModal(el.dataset.yearId); return true;
+    case 'edit-year': {
+      const yearId = el.dataset.yearId || getActiveYear(app.getState())?.id;
+      if (yearId) openEditYearModal(yearId);
+      return true;
+    }
     case 'new-semester': openNewSemesterModal(el.dataset.yearId); return true;
     case 'edit-semester': openEditSemesterModal(el.dataset.semesterId); return true;
 
@@ -210,6 +240,17 @@ function handleChangeAction(action, el) {
   if (action === 'sim-filter') {
     app.setSimFilterModuleId(el.value);
     savePrefs();
+    render();
+  }
+  if (action === 'select-year') {
+    const yearId = el.value;
+    app.patchState((s) => {
+      s.activeYearId = yearId;
+      const y = s.years.find((yy) => yy.id === yearId) || s.years[0];
+      s.activeSemesterId = y?.semesters[0]?.id || null;
+      if (s.activeView === 'overview') s.activeView = 'modules';
+    });
+    if (app.getCurrentView() === 'overview') app.setCurrentView('modules');
     render();
   }
 }

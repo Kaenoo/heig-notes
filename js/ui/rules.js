@@ -7,7 +7,7 @@ export function renderRulesView() {
           <li><strong style="color: var(--text-main);">Échelle suisse (1.0 à 6.0) :</strong> La note minimale de suffisance est 4.0, arrondie au dixième.</li>
           <li><strong style="color: var(--text-main);">Validation par module :</strong> Un module est acquis si sa moyenne finale est ≥ 4.0 <em>et</em> qu'aucune unité ne se trouve sous le seuil de compensation (généralement 3.0).</li>
           <li><strong style="color: var(--text-main);">Remédiation & Répétition :</strong> Une moyenne entre 3.5 et 3.9 ouvre droit à la remédiation ; en dessous de 3.5, le module doit être répété.</li>
-          <li><strong style="color: var(--text-main);">Pondérations GAPS :</strong> Chaque catégorie (Laboratoires, Cours) est arrondie au dixième avant d'être pondérée dans l'unité.</li>
+          <li><strong style="color: var(--text-main);">Pondérations GAPS :</strong> Chaque catégorie (Laboratoires, Cours) est arrondie au dixième avant d'être pondérée dans l'unité. La note finale du module est ensuite arrondie au <strong style="color: var(--text-main);">demi-point (0.5)</strong> : une moyenne exacte <code class="font-mono">&gt;= 3.75</code> arrondit à <code class="font-mono">4.0</code> (module validé, si aucune unité n'est sous 3.0).</li>
           <li><strong style="color: var(--text-main);">Crédits ECTS :</strong> 180 ECTS pour le Bachelor (60 ECTS/an à plein temps), octroyés en bloc à la réussite du module.</li>
         </ul>
       </div>

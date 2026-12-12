@@ -18,7 +18,7 @@ export function createEmptyState() {
     theme: 'espresso',
     activeYearId: 'y1',
     activeSemesterId: 's1',
-    activeView: 'modules',
+    activeView: 'overview',
     years: [
       {
         id: 'y1',
@@ -57,7 +57,7 @@ export function migrateState(obj) {
     theme: typeof obj?.theme === 'string' ? obj.theme : base.theme,
     activeYearId: obj?.activeYearId || base.activeYearId,
     activeSemesterId: obj?.activeSemesterId || base.activeSemesterId,
-    activeView: ['modules', 'simulator', 'rules'].includes(obj?.activeView) ? obj.activeView : base.activeView,
+    activeView: ['overview', 'modules', 'simulator', 'rules'].includes(obj?.activeView) ? obj.activeView : base.activeView,
     years: Array.isArray(obj?.years) && obj.years.length > 0 ? obj.years : base.years,
   };
 
@@ -318,5 +318,5 @@ export function ensureActiveSelection(state = app.getState()) {
     state.activeSemesterId = y.semesters[0]?.id || null;
   }
   if (!state.activeSemesterId) state.activeSemesterId = state.years[0]?.semesters[0]?.id || null;
-  if (!['modules', 'simulator', 'rules'].includes(state.activeView)) state.activeView = 'modules';
+  if (!['overview', 'modules', 'simulator', 'rules'].includes(state.activeView)) state.activeView = 'modules';
 }
