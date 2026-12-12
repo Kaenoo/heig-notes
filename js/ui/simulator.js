@@ -119,6 +119,7 @@ function renderSimModuleGroup(mod, items, modRes, simMap, simTargetGrade, simGra
           <div class="text-xl font-extrabold" data-sim-module-avg="${mod.id}" style="color: ${gradeColor(modRes.rounded05)};">
             ${fmt(modRes.rounded05, 1)} <span class="text-xs font-normal" style="color: var(--text-faint);">(${fmt(modRes.exact, 2)})</span>
           </div>
+          ${(mod.units || []).length === 1 ? `<div class="text-[11px] mt-1" style="color: var(--text-faint);">Unité ≥ 3.8 → Module 4.0</div>` : ''}
         </div>
       </div>
 
@@ -146,18 +147,16 @@ function renderSimItem(mod, unit, sectionLabel, item, simMap, simTargetGrade, si
         </div>
         <div class="font-bold text-sm sm:text-base mt-1 break-words">${escapeHtml(item.title)}</div>
 
-        <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div class="t-nested rounded-xl p-2.5 min-w-0">
-            <div class="text-[11px]" style="color: var(--text-muted);">Module ≥ ${simTargetGrade.toFixed(1)}</div>
+            <div class="text-[11px]" style="color: var(--text-muted);">Valider le module ≥ ${simTargetGrade.toFixed(1)}</div>
             <div class="text-sm font-bold mt-0.5 break-words" data-sim-req="modVal" style="color: ${minStateColor(req.modVal)};">${formatMin(req.modVal)}</div>
+            <div class="text-[10px] mt-1" style="color: var(--text-faint);">Module arrondi 0.5 + unité ≥ ${Number(mod.compThreshold).toFixed(1)}</div>
           </div>
           <div class="t-nested rounded-xl p-2.5 min-w-0">
-            <div class="text-[11px]" style="color: var(--text-muted);">Valider l'unité ≥ 4.0</div>
-            <div class="text-sm font-bold mt-0.5 break-words" data-sim-req="unit4" style="color: ${minStateColor(req.unit4)};">${formatMin(req.unit4)}</div>
-          </div>
-          <div class="t-nested rounded-xl p-2.5 min-w-0">
-            <div class="text-[11px]" style="color: var(--text-muted);">Compensation ≥ ${Number(mod.compThreshold).toFixed(1)}</div>
+            <div class="text-[11px]" style="color: var(--text-muted);">Seuil de compensation ≥ ${Number(mod.compThreshold).toFixed(1)}</div>
             <div class="text-sm font-bold mt-0.5 break-words" data-sim-req="unitComp" style="color: ${minStateColor(req.unitComp)};">${formatMin(req.unitComp)}</div>
+            <div class="text-[10px] mt-1" style="color: var(--text-faint);">Unité arrondie au dixième (non éliminatoire)</div>
           </div>
         </div>
       </div>

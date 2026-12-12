@@ -151,13 +151,14 @@ export function calcModule(mod, simMap = null) {
     totalPending += res.pendingCount;
     const w = Number(unit.weight) || 0;
     sumWeight += w;
-    if (res.exact !== null) {
-      sumW += res.exact * w;
+    // Module average is computed from unit grades rounded to the tenth (GAPS).
+    if (res.rounded !== null) {
+      sumW += res.rounded * w;
       gradedWeight += w;
     }
   }
 
-  // exact is null when no unit has any graded value yet.
+  // exact = weighted average based on rounded unit grades (before 0.5 module rounding).
   const exact = gradedWeight > 0 ? sumW / gradedWeight : null;
   const rounded05 = exact !== null ? round05(exact) : null;
   const rounded10 = exact !== null ? round10(exact) : null; // legacy alias (kept for safety)
@@ -166,7 +167,8 @@ export function calcModule(mod, simMap = null) {
   if (exact !== null && (mod.units || []).length > 0) {
     for (const unit of mod.units || []) {
       const u = unitResults[unit.id];
-      if (u.exact !== null && u.exact + 1e-9 < compThresh) {
+      // Compensation threshold is compared against the unit grade rounded to the tenth.
+      if (u.rounded !== null && u.rounded + 1e-9 < compThresh) {
         failedComp = true;
         break;
       }
@@ -252,18 +254,17 @@ export function calcMinRequiredForGrade(mod, unit, item, simMap = null, targetMo
     return { state: 'impossible' };
   }
 
-  const unitComp = findMin(({ unitRes }) => unitRes.exact !== null && unitRes.exact + 1e-9 >= compThresh);
-  const unit4 = findMin(({ unitRes }) => unitRes.exact !== null && unitRes.exact + 1e-9 >= 4.0);
-  // Module validation uses final module rounding to 0.5 (>=3.75 rounds to 4.0)
+  // Compensation is checked against the unit grade rounded to the tenth.
+  const unitComp = findMin(({ unitRes }) => unitRes.rounded !== null && unitRes.rounded + 1e-9 >= compThresh);
+  // Module validation: final module rounded to 0.5 reaches target AND unit is not below compensation.
   const modVal = findMin(({ unitRes, modRes }) =>
-    modRes.exact !== null
-    && modRes.rounded05 !== null
+    modRes.rounded05 !== null
     && modRes.rounded05 + 1e-9 >= targetModGrade
-    && unitRes.exact !== null
-    && unitRes.exact + 1e-9 >= compThresh
+    && unitRes.rounded !== null
+    && unitRes.rounded + 1e-9 >= compThresh
   );
 
-  return { modVal, unit4, unitComp };
+  return { modVal, unitComp };
 }
 
 export function formatMin(res) {

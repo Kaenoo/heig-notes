@@ -138,7 +138,9 @@ function renderModuleCard(mod, simMap, expandedUnits) {
 
 function renderUnitRow(mod, unit, modRes, isExpanded) {
   const uRes = modRes.unitResults[unit.id] || calcUnit(unit);
-  const isCompFail = uRes.exact !== null && uRes.exact + 1e-9 < Number(mod.compThreshold ?? 3.0);
+  const compThresh = Number(mod.compThreshold ?? 3.0);
+  // Compensation is evaluated on the unit grade rounded to the tenth.
+  const isCompFail = uRes.rounded !== null && uRes.rounded + 1e-9 < compThresh;
 
   return `
     <div style="border-color: var(--border);">
@@ -148,14 +150,14 @@ function renderUnitRow(mod, unit, modRes, isExpanded) {
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 min-w-0">
               <span class="font-bold text-sm sm:text-base truncate">${escapeHtml(unit.code || unit.name)}</span>
-              ${isCompFail ? `<span class="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0" style="background-color: var(--bad-soft); color: var(--bad);">⚠ &lt; ${Number(mod.compThreshold ?? 3.0).toFixed(1)}</span>` : ''}
+              ${isCompFail ? `<span class="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0" style="background-color: var(--bad-soft); color: var(--bad);">⚠ &lt; ${compThresh.toFixed(1)}</span>` : ''}
             </div>
             ${unit.code && unit.name && unit.name !== unit.code ? `<div class="text-xs truncate mt-0.5" style="color: var(--text-muted);">${escapeHtml(unit.name)}</div>` : ''}
           </div>
         </div>
         <div class="flex items-center gap-6 sm:gap-12 pr-1 shrink-0">
           <span class="text-xs sm:text-sm font-medium" style="color: var(--text-muted);">${unit.weight}</span>
-          <span class="w-14 sm:w-16 text-right text-sm sm:text-base font-bold" style="color: ${gradeColor(uRes.exact, 4.0, Number(mod.compThreshold ?? 3.0))};">${fmt(uRes.exact, 2)}</span>
+          <span class="w-14 sm:w-16 text-right text-sm sm:text-base font-bold" style="color: ${gradeColor(uRes.rounded, 4.0, compThresh)};">${fmt(uRes.rounded, 1)}</span>
         </div>
       </button>
 

@@ -293,10 +293,8 @@ function refreshSimulatorDerivedUI(changedModuleId = null) {
         if (!(item.grade === null || item.grade === '' || item.grade === undefined)) continue;
         const req = calcMinRequiredForGrade(mod, unit, item, simMap, simTargetGrade);
         const modValEl = row.querySelector('[data-sim-req="modVal"]');
-        const unit4El = row.querySelector('[data-sim-req="unit4"]');
         const compEl = row.querySelector('[data-sim-req="unitComp"]');
         if (modValEl) { modValEl.textContent = formatMin(req.modVal); modValEl.style.color = minStateColor(req.modVal); }
-        if (unit4El) { unit4El.textContent = formatMin(req.unit4); unit4El.style.color = minStateColor(req.unit4); }
         if (compEl) { compEl.textContent = formatMin(req.unitComp); compEl.style.color = minStateColor(req.unitComp); }
       }
     }
