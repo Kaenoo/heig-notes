@@ -67,8 +67,8 @@ export function migrateState(obj) {
     if (y.label && !String(y.name).includes(y.label)) y.name = `${y.name} (${y.label})`;
     if (!Array.isArray(y.semesters)) y.semesters = [];
 
-    // HEIG-VD: max 2 semesters/year
-    y.semesters = y.semesters.slice(0, 2);
+    // HEIG-VD: max 3 semesters/year (incl. HES d'été)
+    y.semesters = y.semesters.slice(0, 3);
 
     for (const s of y.semesters) {
       if (!s.id) s.id = uid('s');

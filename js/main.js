@@ -379,8 +379,8 @@ function renderNewYearModal(nameVal) {
       </div>
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <label class="text-xs font-semibold" style="color: var(--text-muted);">Semestres (max 2)</label>
-          ${draftNewYearSemesters.length < 2 ? `
+          <label class="text-xs font-semibold" style="color: var(--text-muted);">Semestres (max 3)</label>
+          ${draftNewYearSemesters.length < 3 ? `
             <button type="button" data-action="new-year-add-semester" class="text-xs font-semibold" style="color: var(--accent);">+ Ajouter un semestre</button>
           ` : `<span class="text-[11px]" style="color: var(--text-faint);">Maximum atteint</span>`}
         </div>
@@ -404,10 +404,13 @@ function renderNewYearModal(nameVal) {
 }
 
 function addDraftSemester() {
-  if (draftNewYearSemesters.length >= 2) return;
+  if (draftNewYearSemesters.length >= 3) return;
   const nameVal = document.getElementById('ny-name')?.value || '';
-  const nextNum = getNextSemesterNumber(app.getState()) + draftNewYearSemesters.length;
-  draftNewYearSemesters.push({ name: `S${nextNum}` });
+  // If adding a 3rd semester, suggest summer semester name.
+  const suggested = draftNewYearSemesters.length === 2
+    ? "HES d'été"
+    : `S${getNextSemesterNumber(app.getState()) + draftNewYearSemesters.length}`;
+  draftNewYearSemesters.push({ name: suggested });
   renderNewYearModal(nameVal);
 }
 
@@ -424,7 +427,7 @@ function removeDraftSemester(idx) {
 function saveNewYear(fd) {
   const name = String(fd.get('name') || '').trim();
   if (!name) return;
-  const semesters = draftNewYearSemesters.slice(0, 2).map((s) => ({
+  const semesters = draftNewYearSemesters.slice(0, 3).map((s) => ({
     id: uid('s'),
     name: (s.name || '').trim() || 'Semestre',
     modules: [],
@@ -499,17 +502,19 @@ function confirmDeleteYear(yearId) {
 
 function openNewSemesterModal(yearId) {
   const y = app.getState().years.find((x) => x.id === yearId);
-  if (!y || (y.semesters || []).length >= 2) {
-    if (y) showToast('Une année contient au maximum 2 semestres.', 'bad');
+  if (!y || (y.semesters || []).length >= 3) {
+    if (y) showToast("Une année contient au maximum 3 semestres.", 'bad');
     return;
   }
   const nextN = getNextSemesterNumber(app.getState());
+  const suggestedName = (y.semesters || []).length === 2 ? "HES d'été" : `S${nextN}`;
+  const placeholder = (y.semesters || []).length === 2 ? "Ex: HES d'été" : "Ex: S7";
   openModal(`
     <h3 class="text-base font-bold">Nouveau semestre</h3>
     <form data-form="new-semester" data-year-id="${yearId}" class="mt-4 space-y-3">
       <div>
         <label class="block text-xs font-semibold mb-1" style="color: var(--text-muted);">Nom du semestre</label>
-        <input name="name" required value="S${nextN}" placeholder="Ex: S7" class="t-input w-full px-3 py-2 rounded-xl text-sm" />
+        <input name="name" required value="${escapeHtml(suggestedName)}" placeholder="${escapeHtml(placeholder)}" class="t-input w-full px-3 py-2 rounded-xl text-sm" />
       </div>
       <div class="pt-3 flex flex-col-reverse sm:flex-row justify-end gap-2">
         <button type="button" data-action="close-modal" class="t-btn-subtle px-4 py-2.5 rounded-xl text-xs font-semibold">Annuler</button>
@@ -522,7 +527,7 @@ function openNewSemesterModal(yearId) {
 function saveNewSemester(fd, yearId) {
   const state = app.getState();
   const y = state.years.find((x) => x.id === yearId);
-  if (!y || (y.semesters || []).length >= 2) return;
+  if (!y || (y.semesters || []).length >= 3) return;
   const name = String(fd.get('name') || '').trim();
   if (!name) return;
   const newS = { id: uid('s'), name, modules: [] };

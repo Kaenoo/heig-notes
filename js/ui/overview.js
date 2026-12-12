@@ -17,13 +17,11 @@ function computeGlobalStats(state, simMap = null) {
         const e = Number(m.ects) || 0;
         ectsTotal += e;
         const res = calcModule(m, simMap);
-        if (res.status === 'VALIDE') {
+        if (m.completed === true && res.status === 'VALIDE') {
           modulesPassed++;
           ectsValidated += e;
-        } else if (res.status === 'EN_COURS') {
+        } else if (m.completed !== true) {
           modulesInProgress++;
-          // If already passing validation rule while in progress, count ECTS as on-track/validated display?
-          // The KPI label says "ECTS validés" (finished & validated). Keep strict for "validés".
         }
       }
     }
@@ -46,7 +44,7 @@ function computeYearStats(year, simMap = null) {
       const e = Number(m.ects) || 0;
       ectsTotal += e;
       const res = calcModule(m, simMap);
-      if (res.status === 'VALIDE') {
+      if (m.completed === true && res.status === 'VALIDE') {
         ectsAcquired += e;
       }
       if (res.rounded05 !== null && e > 0) {
@@ -186,12 +184,12 @@ export function renderOverview() {
         <div class="hidden sm:block overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
-              <tr class="text-left text-[11px] uppercase tracking-wider" style="color: var(--text-faint); background-color: var(--bg-nested);">
-                <th class="px-4 sm:px-5 py-3 font-semibold">Année</th>
-                <th class="px-4 py-3 font-semibold">Semestres</th>
-                <th class="px-4 py-3 font-semibold">Modules</th>
-                <th class="px-4 py-3 font-semibold">Moyenne</th>
-                <th class="px-4 py-3 font-semibold">ECTS</th>
+              <tr class="text-[11px] uppercase tracking-wider" style="color: var(--text-faint); background-color: var(--bg-nested);">
+                <th class="px-4 sm:px-5 py-3 font-semibold text-left">Année</th>
+                <th class="px-4 py-3 font-semibold text-center">Semestres</th>
+                <th class="px-4 py-3 font-semibold text-center">Modules</th>
+                <th class="px-4 py-3 font-semibold text-center">Moyenne</th>
+                <th class="px-4 py-3 font-semibold text-center">ECTS</th>
                 <th class="px-4 sm:px-5 py-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
@@ -199,31 +197,26 @@ export function renderOverview() {
               ${yearRows.length === 0 ? `
                 <tr><td colspan="6" class="px-5 py-8 text-center text-xs" style="color: var(--text-muted);">Aucune année. Ajoute ta première année pour commencer.</td></tr>
               ` : yearRows.map(({ year, ys, avgColor }) => `
-                <tr class="hover:bg-[var(--bg-hover)] transition cursor-pointer" data-action="open-year" data-year-id="${year.id}">
-                  <td class="px-4 sm:px-5 py-3.5">
-                    <div class="flex items-center gap-3">
-                      <div class="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--accent-soft); color: var(--accent);">
-                        ${escapeHtml(year.name.slice(0, 3))}
-                      </div>
-                      <div class="min-w-0">
-                        <div class="font-semibold truncate">${escapeHtml(year.name)}</div>
-                        <div class="text-[11px]" style="color: var(--text-faint);">Année d'études</div>
-                      </div>
+                <tr class="hover:bg-[var(--bg-hover)] transition cursor-pointer align-middle" data-action="open-year" data-year-id="${year.id}">
+                  <td class="px-4 sm:px-5 py-3.5 text-left align-middle">
+                    <div class="min-w-0">
+                      <div class="font-semibold truncate">${escapeHtml(year.name)}</div>
+                      <div class="text-[11px]" style="color: var(--text-faint);">Année d'études</div>
                     </div>
                   </td>
-                  <td class="px-4 py-3.5" style="color: var(--text-muted);">${ys.semestersCount}</td>
-                  <td class="px-4 py-3.5" style="color: var(--text-muted);">${ys.modulesCount}</td>
-                  <td class="px-4 py-3.5">
+                  <td class="px-4 py-3.5 text-center align-middle" style="color: var(--text-muted);">${ys.semestersCount}</td>
+                  <td class="px-4 py-3.5 text-center align-middle" style="color: var(--text-muted);">${ys.modulesCount}</td>
+                  <td class="px-4 py-3.5 text-center align-middle">
                     <div class="font-bold" style="color: ${avgColor};">${ys.yearRounded05 !== null ? ys.yearRounded05.toFixed(1) : '—'}</div>
                     <div class="text-[11px]" style="color: var(--text-faint);">${ys.exactWeighted !== null ? ys.exactWeighted.toFixed(2) : '—'}</div>
                   </td>
-                  <td class="px-4 py-3.5">
-                    <div class="flex items-center gap-3">
+                  <td class="px-4 py-3.5 text-center align-middle">
+                    <div class="flex items-center justify-center gap-3">
                       <span class="text-xs font-medium whitespace-nowrap" style="color: var(--text-muted);">${ys.ectsAcquired} / ${ys.ectsTotal}</span>
                       ${miniProgress(ys.ectsAcquired, ys.ectsTotal)}
                     </div>
                   </td>
-                  <td class="px-4 sm:px-5 py-3.5">
+                  <td class="px-4 sm:px-5 py-3.5 text-right align-middle">
                     <div class="flex items-center justify-end gap-1.5">
                       <button type="button" data-action="edit-year" data-year-id="${year.id}" class="t-btn-subtle icon-btn rounded-xl" title="Modifier l'année" aria-label="Modifier l'année ${escapeHtml(year.name)}" style="color: var(--text-muted);">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -246,14 +239,9 @@ export function renderOverview() {
           ` : yearRows.map(({ year, ys, avgColor }) => `
             <div class="p-4 space-y-3 cursor-pointer" data-action="open-year" data-year-id="${year.id}">
               <div class="flex items-start justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--accent-soft); color: var(--accent);">
-                    ${escapeHtml(year.name.slice(0, 3))}
-                  </div>
-                  <div class="min-w-0">
-                    <div class="font-semibold truncate">${escapeHtml(year.name)}</div>
-                    <div class="text-[11px]" style="color: var(--text-faint);">${ys.semestersCount} semestre${ys.semestersCount > 1 ? 's' : ''} · ${ys.modulesCount} module${ys.modulesCount > 1 ? 's' : ''}</div>
-                  </div>
+                <div class="min-w-0">
+                  <div class="font-semibold truncate">${escapeHtml(year.name)}</div>
+                  <div class="text-[11px]" style="color: var(--text-faint);">${ys.semestersCount} semestre${ys.semestersCount > 1 ? 's' : ''} · ${ys.modulesCount} module${ys.modulesCount > 1 ? 's' : ''}</div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <button type="button" data-action="edit-year" data-year-id="${year.id}" class="t-btn-subtle icon-btn rounded-xl" title="Modifier" aria-label="Modifier l'année ${escapeHtml(year.name)}" style="color: var(--text-muted);">

@@ -92,14 +92,14 @@ export function renderHeader() {
         </div>
       `;
     }).join('')}
-    ${activeY && semesters.length < 2 ? `
+    ${activeY && semesters.length < 3 ? `
       <button
         type="button"
         data-action="new-semester"
         data-year-id="${activeY.id}"
         class="pill-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold shrink-0"
         style="color: var(--text-muted); border: 1px dashed var(--border-strong);"
-        title="Ajouter un semestre"
+        title="Ajouter un semestre (ex. HES d'été)"
       >+ Semestre</button>
     ` : ''}
   `;

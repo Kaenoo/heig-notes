@@ -142,25 +142,27 @@ export function calcModule(mod, simMap = null) {
   const unitResults = {};
   const compThresh = Number(mod.compThreshold ?? 3.0);
   const passThresh = Number(mod.passThreshold ?? 4.0);
+  const isCompleted = mod?.completed === true;
 
+  let gradedWeight = 0;
   for (const unit of mod.units || []) {
     const res = calcUnit(unit, simMap);
     unitResults[unit.id] = res;
     totalPending += res.pendingCount;
     const w = Number(unit.weight) || 0;
     sumWeight += w;
-    if (res.exact !== null) sumW += res.exact * w;
+    if (res.exact !== null) {
+      sumW += res.exact * w;
+      gradedWeight += w;
+    }
   }
 
-  const exact = sumWeight > 0 ? sumW / sumWeight : null;
+  // exact is null when no unit has any graded value yet.
+  const exact = gradedWeight > 0 ? sumW / gradedWeight : null;
   const rounded05 = exact !== null ? round05(exact) : null;
   const rounded10 = exact !== null ? round10(exact) : null; // legacy alias (kept for safety)
 
-  let status = 'INCOMPLET';
-  let statusLabel = 'Incomplet';
-  let statusTone = 'neutral';
   let failedComp = false;
-
   if (exact !== null && (mod.units || []).length > 0) {
     for (const unit of mod.units || []) {
       const u = unitResults[unit.id];
@@ -171,23 +173,42 @@ export function calcModule(mod, simMap = null) {
     }
   }
 
+  const passesValidation = rounded05 !== null && rounded05 + 1e-9 >= passThresh && !failedComp;
+
+  let status = 'EN_ATTENTE';
+  let statusLabel = 'Aucune note';
+  let statusTone = 'neutral';
+
   if (exact === null) {
-    status = 'INCOMPLET';
-    statusLabel = 'Incomplet';
+    status = 'EN_ATTENTE';
+    statusLabel = 'Aucune note';
     statusTone = 'neutral';
-  } else if (totalPending > 0) {
-    // "En cours" but still considered on track for ECTS if it currently passes validation rule.
-    status = 'EN_COURS';
-    statusLabel = failedComp ? 'À risque (compensation)' : 'En cours';
-    statusTone = failedComp ? 'bad' : 'warn';
-  } else if (rounded05 + 1e-9 >= passThresh && !failedComp) {
-    status = 'VALIDE';
-    statusLabel = 'Validé';
-    statusTone = 'good';
+  } else if (!isCompleted) {
+    // A non-completed module can NEVER be "Validé".
+    if (passesValidation) {
+      status = 'EN_COURS';
+      statusLabel = 'En cours';
+      statusTone = 'warn';
+    } else {
+      status = 'A_RISQUE';
+      statusLabel = failedComp ? 'En cours · À risque' : 'En cours · Sous seuil';
+      statusTone = failedComp ? 'bad' : 'warn';
+    }
   } else {
-    status = failedComp ? 'ECHEC_COMP' : 'ECHEC';
-    statusLabel = failedComp ? 'Échec (compensation)' : 'Échec';
-    statusTone = 'bad';
+    // Completed module: definitive result.
+    if (failedComp) {
+      status = 'ECHEC_COMP';
+      statusLabel = 'Comp. impossible (< 3.0)';
+      statusTone = 'bad';
+    } else if (passesValidation) {
+      status = 'VALIDE';
+      statusLabel = 'Validé';
+      statusTone = 'good';
+    } else {
+      status = 'ECHEC';
+      statusLabel = 'Échec';
+      statusTone = 'bad';
+    }
   }
 
   return {
@@ -202,6 +223,8 @@ export function calcModule(mod, simMap = null) {
     unitResults,
     compThresh,
     passThresh,
+    isCompleted,
+    passesValidation,
   };
 }
 

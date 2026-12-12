@@ -23,11 +23,14 @@ export function renderKPIStrip() {
     ectsSemTotal += e;
     pendingEvals += res.totalPending;
 
-    if (res.status === 'VALIDE') ectsAcquis += e;
-    else if (res.status === 'EN_COURS') {
-      // Count as "en cours" for display, but if it already passes validation rule, count as on-track.
-      if (res.rounded05 !== null && res.rounded05 + 1e-9 >= res.passThresh && !res.failedComp) ectsEnCours += e;
-    } else if (res.status === 'ECHEC' || res.status === 'ECHEC_COMP') failCount++;
+    // ECTS are acquired ONLY when the module is explicitly completed AND validated.
+    if (m.completed === true && res.status === 'VALIDE') {
+      ectsAcquis += e;
+    } else if (m.completed !== true) {
+      ectsEnCours += e;
+    } else if (res.status === 'ECHEC' || res.status === 'ECHEC_COMP') {
+      failCount++;
+    }
 
     if (res.rounded05 !== null && e > 0) {
       sumW += res.rounded05 * e;
@@ -35,20 +38,27 @@ export function renderKPIStrip() {
     }
   }
 
-  let ectsYearValid = 0;
+  let ectsYearAcquis = 0;
   if (year) {
     for (const s of year.semesters || []) {
       for (const m of (s.modules || [])) {
         const r = calcModule(m, simMap);
-        const passes = r.rounded05 !== null && r.rounded05 + 1e-9 >= r.passThresh && !r.failedComp;
-        if (r.status === 'VALIDE' || (r.status === 'EN_COURS' && passes)) ectsYearValid += Number(m.ects) || 0;
+        if (m.completed === true && r.status === 'VALIDE') ectsYearAcquis += Number(m.ects) || 0;
       }
     }
   }
 
   const semAvg = sumEcts > 0 ? sumW / sumEcts : null;
-  const passLabel = mods.length === 0 ? 'Aucun module' : failCount === 0 ? 'En voie de réussite' : `${failCount} module(s) à risque`;
-  const passColor = mods.length === 0 ? 'var(--text-muted)' : failCount === 0 ? 'var(--good)' : 'var(--bad)';
+  const passLabel = mods.length === 0
+    ? 'Aucun module'
+    : failCount === 0
+      ? (ectsEnCours > 0 ? 'En cours' : 'Semestre validé')
+      : `${failCount} module(s) en échec`;
+  const passColor = mods.length === 0
+    ? 'var(--text-muted)'
+    : failCount > 0
+      ? 'var(--bad)'
+      : (ectsEnCours > 0 ? 'var(--warn)' : 'var(--good)');
 
   return `
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -63,10 +73,10 @@ export function renderKPIStrip() {
       <div class="t-card rounded-2xl p-4 min-w-0">
         <div class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">Crédits ECTS</div>
         <div class="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
-          <span class="text-2xl font-extrabold" style="color: var(--accent);">${ectsAcquis + ectsEnCours}</span>
-          <span class="text-xs" style="color: var(--text-muted);">/ ${ectsSemTotal} (${ectsAcquis} acquis)</span>
+          <span class="text-2xl font-extrabold" style="color: var(--accent);">${ectsAcquis}</span>
+          <span class="text-xs" style="color: var(--text-muted);">/ ${ectsSemTotal} acquis</span>
         </div>
-        <div class="text-[11px] mt-0.5" style="color: var(--text-faint);">Cumul année : ${ectsYearValid} ECTS</div>
+        <div class="text-[11px] mt-0.5" style="color: var(--text-faint);">${ectsEnCours > 0 ? `${ectsEnCours} ECTS en cours · ` : ''}Cumul année : ${ectsYearAcquis} acquis</div>
       </div>
 
       <div class="t-card rounded-2xl p-4 min-w-0">
