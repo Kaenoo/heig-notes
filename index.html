@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="espresso" class="antialiased">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HEIG-VD · Centre de Notes & Simulateur</title>
+  <meta name="description" content="Centre de suivi des notes et simulateur de réussite académique pour la HEIG-VD (HES-SO)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./css/themes.css" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Global Hidden JSON File Input -->
+  <input type="file" id="global-json-import" accept=".json,application/json" class="hidden" />
+
+  <!-- Modal Backdrop -->
+  <div id="modal-backdrop" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto" style="background: rgba(0,0,0,0.62); backdrop-filter: blur(4px);" role="dialog" aria-modal="true" aria-hidden="true">
+    <div id="modal-content" class="t-card rounded-2xl max-w-md w-full p-5 sm:p-6 fade-in my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto"></div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 border-b" style="background-color: var(--bg-card); border-color: var(--border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 space-y-3">
+      <!-- Row 1: Brand, Editable Year Pills, Theme Picker -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="flex items-center gap-2.5 shrink-0">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shadow-xs" style="background-color: var(--accent); color: var(--accent-text);">
+              H
+            </div>
+            <div class="leading-tight">
+              <div class="font-bold text-sm sm:text-base tracking-tight">HEIG-VD · Notes</div>
+              <div class="text-[11px]" style="color: var(--text-muted);">Centre de notes & Simulateur</div>
+            </div>
+          </div>
+
+          <div class="h-5 w-px hidden md:block shrink-0" style="background-color: var(--border);"></div>
+
+          <!-- Editable Year Pills -->
+          <div class="min-w-0 flex-1">
+            <div id="year-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+          </div>
+        </div>
+
+        <!-- Right: Theme Selector -->
+        <div class="flex items-center gap-2 shrink-0">
+          <div id="theme-picker" class="flex items-center gap-1.5 px-2 py-1.5 rounded-xl" style="background-color: var(--bg-nested); border: 1px solid var(--border);">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Editable Semester Pills + Main Navigation Tabs -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+        <div class="min-w-0">
+          <div id="semester-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+        </div>
+        <nav id="main-nav" class="flex items-center gap-1 p-1 rounded-xl self-start lg:self-auto overflow-x-auto no-scrollbar" style="background-color: var(--bg-nested); border: 1px solid var(--border);"></nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="app-main" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-6"></main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
