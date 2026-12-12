@@ -80,6 +80,14 @@ export function bindModalGlobalHandlers() {
       closeModal();
     }
   });
+
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t && t.matches && t.matches('[data-toggle-exam-weight]')) {
+      const wrap = document.getElementById('exam-weight-wrap');
+      if (wrap) wrap.classList.toggle('hidden', !t.checked);
+    }
+  });
 }
 
 function escapeHtml(str) {

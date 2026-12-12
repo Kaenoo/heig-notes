@@ -1,11 +1,12 @@
 import { app, THEMES, getActiveYear, getActiveSemester, findModuleRef, getNextSemesterNumber, uid } from './state.js';
 import { loadState, saveState, loadPrefs, savePrefs, exportJSON, bindImportInput, triggerJsonImport, applyThemeToDocument, resetAllData } from './storage.js';
 import { showToast } from './ui/toast.js';
-import { parseCoef, gradeColor, calcMinRequiredForGrade, escapeHtml } from './calculator.js';
+import { parseCoef, gradeColor, calcMinRequiredForGrade, escapeHtml, calcModule, fmt, minStateColor, formatMin } from './calculator.js';
 import { openModal, closeModal, openConfirmModal, runPendingConfirm, bindModalGlobalHandlers } from './ui/modals.js';
 import { renderHeader, bindHeaderEvents } from './ui/header.js';
 import { renderModulesView } from './ui/modules.js';
 import { renderSimulatorView } from './ui/simulator.js';
+import { renderKPIStrip } from './ui/kpi.js';
 import { renderRulesView } from './ui/rules.js';
 import { renderOverview } from './ui/overview.js';
 
@@ -236,6 +237,72 @@ function handleAction(action, el) {
   }
 }
 
+function handleSimSliderInput(el) {
+  const itemId = el.dataset.itemId;
+  const val = parseFloat(el.value);
+  if (!itemId || !Number.isFinite(val)) return;
+
+  // Update state silently so the range input DOM node is NOT destroyed mid-drag.
+  app.setSimGrade(itemId, val, { silent: true });
+  savePrefs();
+
+  const wrap = el.closest('[data-sim-slider-wrap]') || document.querySelector(`[data-sim-slider-wrap="${CSS.escape(itemId)}"]`);
+  if (wrap) {
+    wrap.style.borderColor = 'var(--sim)';
+    const label = wrap.querySelector(`[data-sim-label="${CSS.escape(itemId)}"]`);
+    const valueEl = wrap.querySelector(`[data-sim-value="${CSS.escape(itemId)}"]`);
+    const clearBtn = wrap.querySelector(`[data-action="clear-sim-grade"][data-item-id="${CSS.escape(itemId)}"]`);
+    if (label) { label.textContent = 'Note simulée'; label.style.color = 'var(--sim)'; }
+    if (valueEl) { valueEl.textContent = val.toFixed(1); valueEl.style.color = 'var(--sim)'; }
+    if (clearBtn) clearBtn.classList.remove('hidden');
+  }
+
+  // Recompute dependent UI in place (KPI + module header + min cards for affected module).
+  refreshSimulatorDerivedUI(el.dataset.moduleId || null);
+}
+
+function refreshSimulatorDerivedUI(changedModuleId = null) {
+  const kpi = document.getElementById('sim-kpi-strip');
+  if (kpi) kpi.innerHTML = renderKPIStrip();
+
+  const resetBtn = document.getElementById('sim-reset-btn');
+  if (resetBtn) resetBtn.classList.toggle('hidden', Object.keys(app.getSimGrades()).length === 0);
+
+  const state = app.getState();
+  const sem = getActiveSemester(state);
+  if (!sem) return;
+  const simMap = app.getSimGrades();
+  const simTargetGrade = app.getSimTargetGrade();
+  const modules = changedModuleId ? (sem.modules || []).filter((m) => m.id === changedModuleId) : (sem.modules || []);
+
+  for (const mod of modules) {
+    const modRes = calcModule(mod, simMap);
+    const avgEl = document.querySelector(`[data-sim-module-avg="${CSS.escape(mod.id)}"]`);
+    if (avgEl) {
+      avgEl.style.color = gradeColor(modRes.rounded05);
+      avgEl.innerHTML = `${fmt(modRes.rounded05, 1)} <span class="text-xs font-normal" style="color: var(--text-faint);">(${fmt(modRes.exact, 2)})</span>`;
+    }
+    for (const unit of (mod.units || [])) {
+      const uAvg = document.querySelector(`[data-sim-unit-avg="${CSS.escape(mod.id)}:${CSS.escape(unit.id)}"]`);
+      if (uAvg) uAvg.textContent = fmt(modRes.unitResults[unit.id]?.exact, 2);
+
+      for (const item of [...(unit.courseGrades || []), ...(unit.labGrades || []), ...(unit.examGrades || [])]) {
+        const row = document.querySelector(`[data-sim-item-row="${CSS.escape(item.id)}"]`);
+        if (!row) continue;
+        // Only pending items have rows, but cheap to guard.
+        if (!(item.grade === null || item.grade === '' || item.grade === undefined)) continue;
+        const req = calcMinRequiredForGrade(mod, unit, item, simMap, simTargetGrade);
+        const modValEl = row.querySelector('[data-sim-req="modVal"]');
+        const unit4El = row.querySelector('[data-sim-req="unit4"]');
+        const compEl = row.querySelector('[data-sim-req="unitComp"]');
+        if (modValEl) { modValEl.textContent = formatMin(req.modVal); modValEl.style.color = minStateColor(req.modVal); }
+        if (unit4El) { unit4El.textContent = formatMin(req.unit4); unit4El.style.color = minStateColor(req.unit4); }
+        if (compEl) { compEl.textContent = formatMin(req.unitComp); compEl.style.color = minStateColor(req.unitComp); }
+      }
+    }
+  }
+}
+
 function handleChangeAction(action, el) {
   if (action === 'sim-filter') {
     app.setSimFilterModuleId(el.value);
@@ -257,17 +324,7 @@ function handleChangeAction(action, el) {
 
 function handleInputAction(action, el) {
   if (action === 'sim-grade') {
-    const itemId = el.dataset.itemId;
-    const val = parseFloat(el.value);
-    if (Number.isFinite(val)) {
-      app.setSimGrade(itemId, val);
-      // don't full rerender on every input? we need to update calculations; rerender is simplest and small app.
-      // But rerender loses slider focus on some browsers; we can preserve by not re-rendering header? easier rerender all.
-      render();
-      // restore focus to same slider
-      const slider = document.querySelector(`[data-action-input="sim-grade"][data-item-id="${CSS.escape(itemId)}"]`);
-      if (slider) slider.focus({ preventScroll: true });
-    }
+    handleSimSliderInput(el);
   }
   if (action === 'draft-semester-name') {
     const idx = Number(el.dataset.index);
@@ -545,14 +602,23 @@ function toggleModuleCompleted(modId) {
   render();
 }
 
+function sectionKeys(section) {
+  if (section === 'course') return { grades: 'courseGrades', locked: 'courseLocked', mode: 'courseMode' };
+  if (section === 'lab') return { grades: 'labGrades', locked: 'labLocked', mode: 'labMode' };
+  return { grades: 'examGrades', locked: 'examLocked', mode: 'examMode' };
+}
+
+function getSectionArray(unit, section) {
+  const k = sectionKeys(section);
+  return unit?.[k.grades] || [];
+}
+
 function toggleSectionLock(modId, unitId, section) {
   const ref = findModuleRef(modId, app.getState());
   const unit = ref?.module.units.find((u) => u.id === unitId);
   if (!unit) return;
-  app.patchState(() => {
-    if (section === 'course') unit.courseLocked = !unit.courseLocked;
-    else unit.labLocked = !unit.labLocked;
-  });
+  const k = sectionKeys(section);
+  app.patchState(() => { unit[k.locked] = !unit[k.locked]; });
   saveState(app.getState());
   render();
 }
@@ -562,10 +628,8 @@ function setSectionMode(modId, unitId, section, mode) {
   const unit = ref?.module.units.find((u) => u.id === unitId);
   if (!unit) return;
   const safeMode = mode === 'equal' ? 'equal' : 'different';
-  app.patchState(() => {
-    if (section === 'course') unit.courseMode = safeMode;
-    else unit.labMode = safeMode;
-  });
+  const k = sectionKeys(section);
+  app.patchState(() => { unit[k.mode] = safeMode; });
   saveState(app.getState());
   render();
 }
@@ -573,12 +637,12 @@ function setSectionMode(modId, unitId, section, mode) {
 function openGradeActionModal(modId, unitId, section, itemId) {
   const ref = findModuleRef(modId, app.getState());
   const unit = ref?.module.units.find((u) => u.id === unitId);
-  const arr = section === 'course' ? unit?.courseGrades : unit?.labGrades;
+  const arr = getSectionArray(unit, section);
   const item = arr?.find((x) => x.id === itemId);
   if (!item || !unit) return;
 
   const hasReal = item.grade !== null && item.grade !== '' && item.grade !== undefined;
-  const secLabel = section === 'course' ? 'Cours' : 'Laboratoire';
+  const secLabel = section === 'course' ? 'Cours' : section === 'lab' ? 'Laboratoire' : 'Examen';
   openModal(`
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -615,7 +679,7 @@ function openGradeActionModal(modId, unitId, section, itemId) {
 function confirmDeleteGrade(modId, unitId, section, itemId) {
   const ref = findModuleRef(modId, app.getState());
   const unit = ref?.module.units.find((u) => u.id === unitId);
-  const arr = section === 'course' ? unit?.courseGrades : unit?.labGrades;
+  const arr = getSectionArray(unit, section);
   const item = arr?.find((x) => x.id === itemId);
   if (!item || !unit) return;
   openConfirmModal({
@@ -623,8 +687,8 @@ function confirmDeleteGrade(modId, unitId, section, itemId) {
     message: 'Cette évaluation sera définitivement retirée du calcul de la moyenne.',
     onConfirm: () => {
       app.patchState(() => {
-        if (section === 'course') unit.courseGrades = (unit.courseGrades || []).filter((x) => x.id !== itemId);
-        else unit.labGrades = (unit.labGrades || []).filter((x) => x.id !== itemId);
+        const k = sectionKeys(section);
+        unit[k.grades] = (unit[k.grades] || []).filter((x) => x.id !== itemId);
       });
       app.clearSimGrade(itemId);
       saveState(app.getState());
@@ -638,7 +702,7 @@ function confirmDeleteUnit(modId, unitId) {
   const ref = findModuleRef(modId, app.getState());
   const unit = ref?.module.units.find((u) => u.id === unitId);
   if (!ref || !unit) return;
-  const count = (unit.courseGrades?.length || 0) + (unit.labGrades?.length || 0);
+  const count = (unit.courseGrades?.length || 0) + (unit.labGrades?.length || 0) + (unit.examGrades?.length || 0);
   openConfirmModal({
     title: `Supprimer l'unité « ${unit.code || unit.name} » ?`,
     message: `L'unité et ses ${count} évaluation(s) seront définitivement supprimées.`,
@@ -647,7 +711,7 @@ function confirmDeleteUnit(modId, unitId) {
         ref.module.units = (ref.module.units || []).filter((u) => u.id !== unitId);
       });
       // clean sims for deleted unit grades
-      for (const g of [...(unit.courseGrades || []), ...(unit.labGrades || [])]) app.clearSimGrade(g.id);
+      for (const g of [...(unit.courseGrades || []), ...(unit.labGrades || []), ...(unit.examGrades || [])]) app.clearSimGrade(g.id);
       saveState(app.getState());
       showToast(`Unité « ${unit.code || unit.name} » supprimée`);
       render();
@@ -664,7 +728,7 @@ function confirmDeleteModule(modId) {
     message: `Le module « ${mod.name} » et ses ${(mod.units || []).length} unité(s) seront définitivement supprimés.`,
     onConfirm: () => {
       // clear sim grades for module
-      for (const u of (mod.units || [])) for (const g of [...(u.courseGrades || []), ...(u.labGrades || [])]) app.clearSimGrade(g.id);
+      for (const u of (mod.units || [])) for (const g of [...(u.courseGrades || []), ...(u.labGrades || []), ...(u.examGrades || [])]) app.clearSimGrade(g.id);
       app.patchState(() => {
         ref.semester.modules = (ref.semester.modules || []).filter((m) => m.id !== modId);
       });
@@ -802,6 +866,7 @@ function moveModule(fd, modId) {
 function openUnitModal(modId, unitId = null) {
   const ref = findModuleRef(modId, app.getState());
   const unit = unitId ? ref?.module.units.find((u) => u.id === unitId) : null;
+  const examWeight = unit?.examWeight ?? 0;
   openModal(`
     <h3 class="text-base font-bold">${unit ? "Modifier l'unité" : 'Ajouter une unité'}</h3>
     <form data-form="unit" data-module-id="${modId}" data-unit-id="${unitId || ''}" class="mt-4 space-y-3">
@@ -829,7 +894,21 @@ function openUnitModal(modId, unitId = null) {
           <input name="labWeight" type="number" min="0" max="100" required value="${unit?.labWeight ?? 20}" class="t-input w-full px-3 py-2 rounded-xl text-sm" />
         </div>
       </div>
-      <div class="pt-3 flex flex-col-reverse sm:flex-row justify-end gap-2">
+      <div class="t-nested rounded-xl p-3 space-y-2.5">
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div class="text-xs font-semibold" style="color: var(--text-main);">Inclure une section Examen</div>
+            <div class="text-[11px]" style="color: var(--text-muted);">Ancien système HEIG-VD (ex. 50% continu / 50% examen)</div>
+          </div>
+          <input name="hasExam" type="checkbox" class="w-4 h-4" ${Number(examWeight) > 0 ? 'checked' : ''} data-toggle-exam-weight="1" />
+        </label>
+        <div id="exam-weight-wrap" class="${Number(examWeight) > 0 ? '' : 'hidden'}">
+          <label class="block text-xs font-semibold mb-1" style="color: var(--text-muted);">Examen (%)</label>
+          <input name="examWeight" type="number" min="0" max="100" step="1" value="${Number(examWeight) > 0 ? examWeight : 50}" class="t-input w-full px-3 py-2 rounded-xl text-sm" />
+          <p class="text-[11px] mt-1" style="color: var(--text-faint);">Le total des pondérations (Cours + Labos + Examen) doit faire 100%.</p>
+        </div>
+      </div>
+      <div class="pt-1 flex flex-col-reverse sm:flex-row justify-end gap-2">
         <button type="button" data-action="close-modal" class="t-btn-subtle px-4 py-2.5 rounded-xl text-xs font-semibold">Annuler</button>
         <button type="submit" class="t-btn-accent px-4 py-2.5 rounded-xl text-xs font-semibold">Enregistrer</button>
       </div>
@@ -840,17 +919,37 @@ function openUnitModal(modId, unitId = null) {
 function saveUnit(fd, modId, unitId) {
   const ref = findModuleRef(modId, app.getState());
   if (!ref) return;
+  const hasExam = fd.get('hasExam') === 'on' || fd.get('hasExam') === 'true';
+  const examWeight = hasExam ? (parseFloat(fd.get('examWeight')) || 0) : 0;
   const data = {
     code: String(fd.get('code') || '').trim().toUpperCase(),
     name: String(fd.get('name') || '').trim(),
     weight: parseFloat(fd.get('weight')) || 100,
     courseWeight: parseFloat(fd.get('courseWeight')) || 0,
     labWeight: parseFloat(fd.get('labWeight')) || 0,
+    examWeight,
   };
   if (!data.code || !data.name) return;
+  const total = (Number(data.courseWeight) || 0) + (Number(data.labWeight) || 0) + (Number(data.examWeight) || 0);
+  if (Math.abs(total - 100) > 0.001) {
+    showToast(`La pondération totale doit faire 100% (actuellement ${total}%).`, 'bad');
+    return;
+  }
+  if (hasExam && data.examWeight <= 0) {
+    showToast("Le poids de l'examen doit être supérieur à 0%.", 'bad');
+    return;
+  }
   if (unitId) {
     const unit = ref.module.units.find((u) => u.id === unitId);
-    if (unit) app.patchState(() => Object.assign(unit, data));
+    if (unit) {
+      // If exam disabled, keep existing grades array but hide/ignore by weight=0 (no data loss)
+      app.patchState(() => {
+        Object.assign(unit, data);
+        if (!Array.isArray(unit.examGrades)) unit.examGrades = [];
+        if (!unit.examMode) unit.examMode = 'equal';
+        if (unit.examLocked === undefined) unit.examLocked = false;
+      });
+    }
   } else {
     const newId = uid('unit');
     app.patchState(() => {
@@ -859,10 +958,13 @@ function saveUnit(fd, modId, unitId) {
         ...data,
         courseMode: 'different',
         labMode: 'equal',
+        examMode: 'equal',
         courseLocked: false,
         labLocked: false,
+        examLocked: false,
         courseGrades: [],
         labGrades: [],
+        examGrades: [],
       });
     });
     app.setExpanded(newId, true);
@@ -876,15 +978,15 @@ function saveUnit(fd, modId, unitId) {
 function openGradeModal(modId, unitId, section, itemId = null) {
   const ref = findModuleRef(modId, app.getState());
   const unit = ref?.module.units.find((u) => u.id === unitId);
-  const arr = section === 'course' ? unit?.courseGrades : unit?.labGrades;
+  const arr = getSectionArray(unit, section);
   const item = itemId ? arr?.find((x) => x.id === itemId) : null;
-  const secLabel = section === 'course' ? 'Test / Cours' : 'Laboratoire';
+  const secLabel = section === 'course' ? 'Test / Cours' : section === 'lab' ? 'Laboratoire' : 'Examen';
   openModal(`
     <h3 class="text-base font-bold">${item ? 'Modifier la note' : `Ajouter (${secLabel})`}</h3>
     <form data-form="grade" data-module-id="${modId}" data-unit-id="${unitId}" data-section="${section}" data-item-id="${itemId || ''}" class="mt-4 space-y-3">
       <div>
         <label class="block text-xs font-semibold mb-1" style="color: var(--text-muted);">Titre</label>
-        <input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Ex: Labo 1, Eva 1, Partiel" class="t-input w-full px-3 py-2 rounded-xl text-sm" />
+        <input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Ex: Labo 1, Eva 1, Examen" class="t-input w-full px-3 py-2 rounded-xl text-sm" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
@@ -918,7 +1020,8 @@ function saveGrade(fd, modId, unitId, section, itemId) {
   const ref = findModuleRef(modId, app.getState());
   const unit = ref?.module.units.find((u) => u.id === unitId);
   if (!unit) return;
-  const arr = section === 'course' ? unit.courseGrades : unit.labGrades;
+  const k = sectionKeys(section);
+  const arr = unit[k.grades] || [];
   const coefRaw = String(fd.get('coef') || '').trim();
   if (parseCoef(coefRaw) <= 0) {
     showToast('Coefficient invalide (ex: 1, 1/3, 2/5, 40%)', 'bad');
@@ -942,7 +1045,7 @@ function saveGrade(fd, modId, unitId, section, itemId) {
       if (data.grade !== null) app.clearSimGrade(item.id);
     }
   } else {
-    app.patchState(() => { arr.push({ id: uid('g'), ...data }); });
+    app.patchState(() => { arr.push({ id: uid('g'), ...data }); unit[k.grades] = arr; });
   }
   saveState(app.getState());
   closeModal();
@@ -961,7 +1064,7 @@ function applyMinimumVital() {
   const mods = app.getSimFilterModuleId() === 'ALL' ? (sem.modules || []) : (sem.modules || []).filter((m) => m.id === app.getSimFilterModuleId());
   for (const mod of mods) {
     for (const unit of (mod.units || [])) {
-      for (const item of [...(unit.courseGrades || []), ...(unit.labGrades || [])]) {
+      for (const item of [...(unit.courseGrades || []), ...(unit.labGrades || []), ...(unit.examGrades || [])]) {
         if (item.grade === null || item.grade === '' || item.grade === undefined) {
           const req = calcMinRequiredForGrade(mod, unit, item, simMap, target);
           simMap[item.id] = req.modVal.state === 'needed' ? req.modVal.value : req.modVal.state === 'acquired' ? 1.0 : 6.0;

@@ -87,11 +87,17 @@ export function migrateState(obj) {
           if (!u.id) u.id = uid('unit');
           if (!Array.isArray(u.courseGrades)) u.courseGrades = [];
           if (!Array.isArray(u.labGrades)) u.labGrades = [];
+          if (!Array.isArray(u.examGrades)) u.examGrades = [];
           if (!u.courseMode) u.courseMode = 'different';
           if (!u.labMode) u.labMode = 'equal';
+          if (!u.examMode) u.examMode = 'equal';
           if (u.courseLocked === undefined) u.courseLocked = false;
           if (u.labLocked === undefined) u.labLocked = false;
-          for (const g of [...u.courseGrades, ...u.labGrades]) {
+          if (u.examLocked === undefined) u.examLocked = false;
+          if (u.examWeight === undefined || u.examWeight === null || u.examWeight === '') u.examWeight = 0;
+          if (u.courseWeight === undefined || u.courseWeight === null || u.courseWeight === '') u.courseWeight = 0;
+          if (u.labWeight === undefined || u.labWeight === null || u.labWeight === '') u.labWeight = 0;
+          for (const g of [...u.courseGrades, ...u.labGrades, ...u.examGrades]) {
             if (!g.id) g.id = uid('g');
             if (g.coef === undefined) g.coef = '1';
             if (g.grade === undefined) g.grade = null;
@@ -183,16 +189,16 @@ function createAppState() {
   function getSimTargetGrade() { return simTargetGrade; }
   function getCurrentView() { return currentView; }
 
-  function setSimGrade(itemId, value) {
+  function setSimGrade(itemId, value, { silent = false } = {}) {
     simGrades = { ...simGrades, [itemId]: value };
-    notify();
+    if (!silent) notify();
   }
-  function clearSimGrade(itemId) {
+  function clearSimGrade(itemId, { silent = false } = {}) {
     if (!(itemId in simGrades)) return;
     const next = { ...simGrades };
     delete next[itemId];
     simGrades = next;
-    notify();
+    if (!silent) notify();
   }
   function clearAllSimGrades() {
     if (Object.keys(simGrades).length === 0) return;

@@ -163,6 +163,7 @@ function renderUnitRow(mod, unit, modRes, isExpanded) {
         <div class="px-4 sm:px-5 pb-5 pt-2 space-y-3.5" style="background-color: var(--bg-nested);">
           ${renderSectionCard(mod, unit, 'lab', uRes.lab)}
           ${renderSectionCard(mod, unit, 'course', uRes.course)}
+          ${renderSectionCard(mod, unit, 'exam', uRes.exam)}
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
             <div class="flex items-center gap-2 flex-wrap">
@@ -172,7 +173,7 @@ function renderUnitRow(mod, unit, modRes, isExpanded) {
               <button type="button" data-action="confirm-delete-unit" data-module-id="${mod.id}" data-unit-id="${unit.id}" title="Supprimer l'unité" aria-label="Supprimer l'unité" class="t-btn-subtle icon-btn rounded-xl" style="color: var(--bad);">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
               </button>
-              <span class="text-xs" style="color: var(--text-faint);">Labos ${unit.labWeight}% · Cours ${unit.courseWeight}%</span>
+              <span class="text-xs" style="color: var(--text-faint);">${formatUnitWeights(unit)}</span>
             </div>
           </div>
         </div>
@@ -181,15 +182,31 @@ function renderUnitRow(mod, unit, modRes, isExpanded) {
   `;
 }
 
+function formatUnitWeights(unit) {
+  const parts = [];
+  if ((Number(unit.labWeight) || 0) > 0 || (unit.labGrades || []).length > 0) parts.push(`Labos ${Number(unit.labWeight) || 0}%`);
+  if ((Number(unit.courseWeight) || 0) > 0 || (unit.courseGrades || []).length > 0) parts.push(`Cours ${Number(unit.courseWeight) || 0}%`);
+  if ((Number(unit.examWeight) || 0) > 0 || (unit.examGrades || []).length > 0) parts.push(`Examen ${Number(unit.examWeight) || 0}%`);
+  return parts.length ? parts.join(' · ') : 'Aucune pondération';
+}
+
+function sectionMeta(section) {
+  if (section === 'course') return { label: 'Tests / Cours', shortAdd: 'Test', weightKey: 'courseWeight', modeKey: 'courseMode', lockedKey: 'courseLocked', gradesKey: 'courseGrades' };
+  if (section === 'lab') return { label: 'Laboratoires', shortAdd: 'Labo', weightKey: 'labWeight', modeKey: 'labMode', lockedKey: 'labLocked', gradesKey: 'labGrades' };
+  return { label: 'Examen', shortAdd: 'Examen', weightKey: 'examWeight', modeKey: 'examMode', lockedKey: 'examLocked', gradesKey: 'examGrades' };
+}
+
 function renderSectionCard(mod, unit, section, sectionRes) {
   const simGrades = app.getSimGrades();
-  const isCourse = section === 'course';
-  const label = isCourse ? 'Tests / Cours' : 'Laboratoires';
-  const shortAdd = isCourse ? 'Test' : 'Labo';
-  const weight = isCourse ? unit.courseWeight : unit.labWeight;
-  const mode = isCourse ? (unit.courseMode || 'different') : (unit.labMode || 'equal');
-  const locked = isCourse ? !!unit.courseLocked : !!unit.labLocked;
-  const grades = isCourse ? (unit.courseGrades || []) : (unit.labGrades || []);
+  const meta = sectionMeta(section);
+  const weight = Number(unit[meta.weightKey]) || 0;
+  const mode = unit[meta.modeKey] || 'equal';
+  const locked = !!unit[meta.lockedKey];
+  const grades = unit[meta.gradesKey] || [];
+  if (weight <= 0 && grades.length === 0) return '';
+
+  const label = meta.label;
+  const shortAdd = meta.shortAdd;
   const equalMode = mode === 'equal';
   const nEvals = grades.length;
   const eachPct = nEvals > 0 ? Math.round((weight / nEvals) * 10) / 10 : 0;

@@ -31,7 +31,7 @@ export function parseCoef(raw) {
 
 export function round10(v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return null;
-  return Math.round(v * 10) / 10;
+  return Math.round((v + 1e-9) * 10) / 10;
 }
 
 export function fmt(v, d = 1) {
@@ -108,22 +108,26 @@ export function calcSection(grades, mode, simMap = null) {
 export function calcUnit(unit, simMap = null) {
   const course = calcSection(unit.courseGrades || [], unit.courseMode || 'different', simMap);
   const lab = calcSection(unit.labGrades || [], unit.labMode || 'equal', simMap);
+  const exam = calcSection(unit.examGrades || [], unit.examMode || 'equal', simMap);
 
   const cw = Number(unit.courseWeight) || 0;
   const lw = Number(unit.labWeight) || 0;
-  const sumWeight = cw + lw;
+  const ew = Number(unit.examWeight) || 0;
+  const sumWeight = cw + lw + ew;
 
   let exact = null;
   let sumW = 0;
   let sumUsed = 0;
+  // Each section average is already rounded to 0.1 before being weighted into unit.
   if (course.avg !== null && cw > 0) { sumW += course.avg * cw; sumUsed += cw; }
   if (lab.avg !== null && lw > 0) { sumW += lab.avg * lw; sumUsed += lw; }
+  if (exam.avg !== null && ew > 0) { sumW += exam.avg * ew; sumUsed += ew; }
   if (sumUsed > 0) exact = sumW / sumUsed;
 
   const rounded = exact !== null ? round10(exact) : null;
-  const pendingCount = course.pendingCount + lab.pendingCount;
+  const pendingCount = course.pendingCount + lab.pendingCount + exam.pendingCount;
 
-  return { exact, rounded, pendingCount, course, lab, sumWeight };
+  return { exact, rounded, pendingCount, course, lab, exam, sumWeight };
 }
 
 export function round05(v) {
