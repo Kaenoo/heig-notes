@@ -144,7 +144,7 @@ function renderUnitRow(mod, unit, modRes, isExpanded) {
 
   return `
     <div style="border-color: var(--border);">
-      <button type="button" data-action="toggle-unit-expand" data-unit-id="${unit.id}" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-left" style="background-color: ${isExpanded ? 'var(--bg-nested)' : 'transparent'};">
+      <button type="button" data-action="toggle-unit-expand" data-unit-id="${unit.id}" data-drop-unit-header="1" data-module-id="${mod.id}" data-unit-id-target="${unit.id}" data-module-completed="${mod.completed ? '1' : '0'}" class="unit-header-row w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-left" style="background-color: ${isExpanded ? 'var(--bg-nested)' : 'transparent'};">
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
           <svg class="w-4 h-4 shrink-0 transition-transform ${isExpanded ? 'rotate-90' : ''}" style="color: var(--text-muted);" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
           <div class="min-w-0 flex-1">
@@ -214,7 +214,7 @@ function renderSectionCard(mod, unit, section, sectionRes) {
   const eachPct = nEvals > 0 ? Math.round((weight / nEvals) * 10) / 10 : 0;
 
   return `
-    <div class="section-card rounded-2xl p-4 space-y-3.5 transition ${locked ? 'locked' : ''}" style="background-color: var(--bg-card); border: 1px solid var(--border);">
+    <div class="section-card rounded-2xl p-4 space-y-3.5 transition ${locked ? 'locked' : ''}" data-drop-section="1" data-module-id="${mod.id}" data-unit-id="${unit.id}" data-section="${section}" data-section-locked="${locked ? '1' : '0'}" data-module-completed="${mod.completed ? '1' : '0'}" style="background-color: var(--bg-card); border: 1px solid var(--border);">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
           <span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--accent);"></span>
@@ -272,6 +272,7 @@ function renderSectionCard(mod, unit, section, sectionRes) {
             ? (nEvals > 0 ? `${Math.round((100 / nEvals) * 10) / 10}%` : '—')
             : (sectionRes.sumCoefTotal <= 1.001 ? `${Math.round(cVal * 1000) / 10}%` : (sectionRes.sumCoefTotal > 0 ? `${Math.round((cVal / sectionRes.sumCoefTotal) * 1000) / 10}%` : '—'));
 
+          const draggable = !locked && !mod.completed;
           return `
             <button
               type="button"
@@ -280,7 +281,9 @@ function renderSectionCard(mod, unit, section, sectionRes) {
               data-unit-id="${unit.id}"
               data-section="${section}"
               data-item-id="${item.id}"
-              class="t-tile rounded-xl p-3 text-left flex flex-col justify-between gap-1.5 cursor-pointer w-full"
+              data-grade-tile="1"
+              draggable="${draggable ? 'true' : 'false'}"
+              class="t-tile grade-tile rounded-xl p-3 text-left flex flex-col justify-between gap-1.5 w-full ${draggable ? 'cursor-grab' : 'cursor-pointer'}"
               style="${hasSim ? 'border-color: var(--sim);' : !hasReal ? 'border-style: dashed;' : ''}"
               title="${escapeHtml(item.title)}"
             >

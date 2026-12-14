@@ -35,6 +35,7 @@ function init() {
   bindHeaderEvents(render);
   bindGlobalEvents();
   bindModalEvents();
+  bindDragAndDrop();
   app.subscribe(() => {
     // persist on every state change (including UI prefs changes that matter)
     saveState(app.getState());
@@ -75,12 +76,288 @@ export function render() {
   }
 }
 
+let suppressGradeClickUntil = 0;
+let dragPayload = null;
+let dragExpandTimer = null;
+let dragExpandTargetUnitId = null;
+
+function canDragGrade(payload) {
+  if (!payload) return false;
+  const ref = findModuleRef(payload.moduleId, app.getState());
+  const mod = ref?.module;
+  const unit = mod?.units?.find((u) => u.id === payload.unitId);
+  if (!mod || !unit || mod.completed) return false;
+  const k = sectionKeys(payload.section);
+  if (!k || unit[k.locked]) return false;
+  const item = (unit[k.grades] || []).find((g) => g.id === payload.itemId);
+  return !!item;
+}
+
+function clearDropHighlights() {
+  document.querySelectorAll('.drop-target-active').forEach((el) => el.classList.remove('drop-target-active'));
+}
+
+function clearDragExpandTimer() {
+  if (dragExpandTimer) { clearTimeout(dragExpandTimer); dragExpandTimer = null; }
+  dragExpandTargetUnitId = null;
+}
+
+function resetDragState() {
+  dragPayload = null;
+  clearDragExpandTimer();
+  clearDropHighlights();
+  document.querySelectorAll('.grade-tile.is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+}
+
+function getDropSectionInfo(sectionEl) {
+  if (!sectionEl) return null;
+  return {
+    moduleId: sectionEl.dataset.moduleId,
+    unitId: sectionEl.dataset.unitId,
+    section: sectionEl.dataset.section,
+    locked: sectionEl.dataset.sectionLocked === '1',
+    completed: sectionEl.dataset.moduleCompleted === '1',
+  };
+}
+
+function canDropOnSection(info, payload) {
+  if (!info || !payload) return false;
+  if (info.locked || info.completed) return false;
+  if (info.moduleId === payload.moduleId && info.unitId === payload.unitId && info.section === payload.section) return false;
+  // ensure destination exists
+  const ref = findModuleRef(info.moduleId, app.getState());
+  const unit = ref?.module?.units?.find((u) => u.id === info.unitId);
+  if (!ref || !unit || ref.module.completed) return false;
+  const k = sectionKeys(info.section);
+  if (!k || unit[k.locked]) return false;
+  return true;
+}
+
+function canDropOnUnitHeader(headerEl, payload) {
+  if (!headerEl || !payload) return false;
+  if (headerEl.dataset.moduleCompleted === '1') return false;
+  const moduleId = headerEl.dataset.moduleId;
+  const unitId = headerEl.dataset.unitIdTarget;
+  const ref = findModuleRef(moduleId, app.getState());
+  const unit = ref?.module?.units?.find((u) => u.id === unitId);
+  if (!ref || !unit || ref.module.completed) return false;
+  // disallow dropping back onto same unit (any section) only if it would be no-op? but header drop picks default section; allow if different section possible
+  return true;
+}
+
+function defaultSectionForUnit(unit, preferredSection) {
+  const pref = sectionKeys(preferredSection) ? preferredSection : null;
+  const prefWeight = pref ? (Number(unit[sectionKeys(pref).weightKey]) || 0) : 0;
+  if (pref && prefWeight > 0 && !unit[sectionKeys(pref).locked]) return pref;
+  for (const sec of ['course', 'lab', 'exam']) {
+    const k = sectionKeys(sec);
+    if ((Number(unit[k.weightKey]) || 0) > 0 && !unit[k.locked]) return sec;
+  }
+  // fallback to first unlocked even if 0 weight
+  for (const sec of ['course', 'lab', 'exam']) {
+    const k = sectionKeys(sec);
+    if (!unit[k.locked]) return sec;
+  }
+  return null;
+}
+
+function moveGrade(payload, targetModuleId, targetUnitId, targetSection) {
+  const srcRef = findModuleRef(payload.moduleId, app.getState());
+  const srcUnit = srcRef?.module?.units?.find((u) => u.id === payload.unitId);
+  const srcK = sectionKeys(payload.section);
+  const srcArr = srcUnit ? (srcUnit[srcK.grades] || []) : null;
+  const srcIdx = srcArr ? srcArr.findIndex((g) => g.id === payload.itemId) : -1;
+  if (!srcRef || !srcUnit || !srcArr || srcIdx < 0) return false;
+  if (srcRef.module.completed || srcUnit[srcK.locked]) return false;
+
+  const dstRef = findModuleRef(targetModuleId, app.getState());
+  const dstUnit = dstRef?.module?.units?.find((u) => u.id === targetUnitId);
+  const dstK = sectionKeys(targetSection);
+  if (!dstRef || !dstUnit || !dstK) return false;
+  if (dstRef.module.completed || dstUnit[dstK.locked]) return false;
+  if (payload.moduleId === targetModuleId && payload.unitId === targetUnitId && payload.section === targetSection) return false;
+
+  const gradeObj = srcArr[srcIdx];
+  const moved = {
+    id: gradeObj.id,
+    title: gradeObj.title,
+    grade: gradeObj.grade,
+    coef: gradeObj.coef,
+    date: gradeObj.date ?? '',
+    classAvg: gradeObj.classAvg ?? null,
+  };
+
+  app.patchState(() => {
+    const sRef = findModuleRef(payload.moduleId, app.getState());
+    const sUnit = sRef?.module?.units?.find((u) => u.id === payload.unitId);
+    const sK = sectionKeys(payload.section);
+    const dRef = findModuleRef(targetModuleId, app.getState());
+    const dUnit = dRef?.module?.units?.find((u) => u.id === targetUnitId);
+    const dK = sectionKeys(targetSection);
+    if (!sUnit || !dUnit) return;
+    const sArr2 = sUnit[sK.grades] || [];
+    const idx2 = sArr2.findIndex((g) => g.id === payload.itemId);
+    if (idx2 < 0) return;
+    sArr2.splice(idx2, 1);
+    if (!Array.isArray(dUnit[dK.grades])) dUnit[dK.grades] = [];
+    dUnit[dK.grades].push(moved);
+  });
+
+  saveState(app.getState());
+  render();
+  const secLabel = targetSection === 'course' ? 'Cours' : targetSection === 'lab' ? 'Laboratoires' : 'Examen';
+  const dstName = `${dstRef.module.code || dstRef.module.name} · ${dstUnit.code || dstUnit.name} · ${secLabel}`;
+  showToast(`« ${moved.title} » déplacée vers ${dstName}`);
+  return true;
+}
+
+function scheduleUnitExpand(headerEl) {
+  const unitId = headerEl?.dataset?.unitIdTarget;
+  const moduleId = headerEl?.dataset?.moduleId;
+  if (!unitId || !moduleId) return;
+  if (dragExpandTargetUnitId === unitId) return;
+  clearDragExpandTimer();
+  dragExpandTargetUnitId = unitId;
+  dragExpandTimer = setTimeout(() => {
+    dragExpandTimer = null;
+    // only expand if still dragging and collapsed
+    if (!dragPayload) return;
+    const expanded = app.getExpandedUnits();
+    if (expanded[unitId]) { dragExpandTargetUnitId = null; return; }
+    // Ensure the header still exists
+    const stillThere = document.querySelector(`[data-drop-unit-header="1"][data-unit-id-target="${CSS.escape(unitId)}"][data-module-id="${CSS.escape(moduleId)}"]`);
+    if (!stillThere) { dragExpandTargetUnitId = null; return; }
+    app.setUnitExpanded(unitId, true);
+    savePrefs();
+    render();
+  }, 400);
+}
+
+function bindDragAndDrop() {
+  document.addEventListener('dragstart', (e) => {
+    const tile = e.target.closest('[data-grade-tile="1"]');
+    if (!tile) return;
+    const payload = {
+      itemId: tile.dataset.itemId,
+      unitId: tile.dataset.unitId,
+      moduleId: tile.dataset.moduleId,
+      section: tile.dataset.section,
+    };
+    if (!canDragGrade(payload) || tile.getAttribute('draggable') !== 'true') {
+      e.preventDefault();
+      return;
+    }
+    dragPayload = payload;
+    suppressGradeClickUntil = Date.now() + 800;
+    tile.classList.add('is-dragging');
+    try {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    } catch (_) { /* ignore */ }
+  });
+
+  document.addEventListener('dragend', (e) => {
+    const tile = e.target.closest('[data-grade-tile="1"]');
+    if (tile) tile.classList.remove('is-dragging');
+    suppressGradeClickUntil = Date.now() + 400; // prevent click after drag
+    resetDragState();
+  });
+
+  document.addEventListener('dragover', (e) => {
+    if (!dragPayload) return;
+    const sectionEl = e.target.closest('[data-drop-section="1"]');
+    const headerEl = e.target.closest('[data-drop-unit-header="1"]');
+    const sectionInfo = getDropSectionInfo(sectionEl);
+    if (sectionEl && canDropOnSection(sectionInfo, dragPayload)) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearDropHighlights();
+      sectionEl.classList.add('drop-target-active');
+      clearDragExpandTimer();
+      return;
+    }
+    if (headerEl && canDropOnUnitHeader(headerEl, dragPayload)) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearDropHighlights();
+      headerEl.classList.add('drop-target-active');
+      // auto-expand if collapsed
+      const unitId = headerEl.dataset.unitIdTarget;
+      const isExpanded = !!app.getExpandedUnits()[unitId];
+      if (!isExpanded) scheduleUnitExpand(headerEl);
+      else clearDragExpandTimer();
+      return;
+    }
+    // not a valid target
+    clearDragExpandTimer();
+  });
+
+  document.addEventListener('dragleave', (e) => {
+    if (!dragPayload) return;
+    const sectionEl = e.target.closest('[data-drop-section="1"]');
+    const headerEl = e.target.closest('[data-drop-unit-header="1"]');
+    const el = sectionEl || headerEl;
+    if (!el) return;
+    // Only clear when actually leaving the element (not moving to a child)
+    if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+    el.classList.remove('drop-target-active');
+    if (headerEl && dragExpandTargetUnitId === headerEl.dataset.unitIdTarget) clearDragExpandTimer();
+  });
+
+  document.addEventListener('drop', (e) => {
+    if (!dragPayload) return;
+    const sectionEl = e.target.closest('[data-drop-section="1"]');
+    const headerEl = e.target.closest('[data-drop-unit-header="1"]');
+    let payload = dragPayload;
+    // try dataTransfer fallback
+    if (!payload) {
+      try { payload = JSON.parse(e.dataTransfer.getData('text/plain') || 'null'); } catch (_) { payload = null; }
+    }
+    if (!payload) { resetDragState(); return; }
+
+    if (sectionEl) {
+      const info = getDropSectionInfo(sectionEl);
+      if (canDropOnSection(info, payload)) {
+        e.preventDefault();
+        resetDragState();
+        moveGrade(payload, info.moduleId, info.unitId, info.section);
+        return;
+      }
+    }
+
+    if (headerEl && canDropOnUnitHeader(headerEl, payload)) {
+      e.preventDefault();
+      const targetModuleId = headerEl.dataset.moduleId;
+      const targetUnitId = headerEl.dataset.unitIdTarget;
+      const ref = findModuleRef(targetModuleId, app.getState());
+      const unit = ref?.module?.units?.find((u) => u.id === targetUnitId);
+      resetDragState();
+      if (!unit) return;
+      const targetSection = defaultSectionForUnit(unit, payload.section);
+      if (!targetSection) {
+        showToast('Aucune section disponible pour déposer cette note', 'bad');
+        return;
+      }
+      moveGrade(payload, targetModuleId, targetUnitId, targetSection);
+      return;
+    }
+
+    resetDragState();
+  });
+}
+
 function bindGlobalEvents() {
   // delegated click actions
   document.addEventListener('click', (e) => {
     const actionEl = e.target.closest('[data-action]');
     if (!actionEl) return;
     const action = actionEl.dataset.action;
+    // Avoid triggering grade action after a drag-and-drop.
+    if (action === 'open-grade-action' && Date.now() < suppressGradeClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // For row click (open-year), ignore clicks that originated on another action button (edit/delete etc.)
     if (action === 'open-year') {
       const innerAction = e.target.closest('[data-action]');
@@ -203,6 +480,7 @@ function handleAction(action, el) {
     case 'open-unit-modal': openUnitModal(el.dataset.moduleId, el.dataset.unitId || null); return true;
     case 'open-grade-modal': openGradeModal(el.dataset.moduleId, el.dataset.unitId, el.dataset.section, el.dataset.itemId || null); return true;
     case 'open-grade-action': openGradeActionModal(el.dataset.moduleId, el.dataset.unitId, el.dataset.section, el.dataset.itemId); return true;
+    case 'open-move-grade-modal': openMoveGradeModal(el.dataset.moduleId, el.dataset.unitId, el.dataset.section, el.dataset.itemId); return true;
 
     case 'toggle-module-completed': toggleModuleCompleted(el.dataset.moduleId); return true;
     case 'toggle-unit-expand': app.toggleExpanded(el.dataset.unitId); render(); return true;
@@ -646,6 +924,9 @@ function openGradeActionModal(modId, unitId, section, itemId) {
 
   const hasReal = item.grade !== null && item.grade !== '' && item.grade !== undefined;
   const secLabel = section === 'course' ? 'Cours' : section === 'lab' ? 'Laboratoire' : 'Examen';
+  const modCompleted = !!ref?.module?.completed;
+  const sectionLocked = !!unit[sectionKeys(section).locked];
+  const canMove = !modCompleted && !sectionLocked;
   openModal(`
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -672,11 +953,79 @@ function openGradeActionModal(modId, unitId, section, itemId) {
       </div>
     </div>
 
-    <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      <button type="button" data-action="open-grade-modal" data-module-id="${modId}" data-unit-id="${unitId}" data-section="${section}" data-item-id="${itemId}" class="t-btn-accent py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold">✎ Modifier le contenu</button>
+    <div class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <button type="button" data-action="open-grade-modal" data-module-id="${modId}" data-unit-id="${unitId}" data-section="${section}" data-item-id="${itemId}" class="t-btn-accent py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold">✎ Modifier</button>
+      ${canMove ? `<button type="button" data-action="open-move-grade-modal" data-module-id="${modId}" data-unit-id="${unitId}" data-section="${section}" data-item-id="${itemId}" class="t-btn-subtle py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold">↗ Déplacer</button>` : `<button type="button" class="t-btn-subtle py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold opacity-50 cursor-not-allowed" disabled title="Section verrouillée ou module terminé">↗ Déplacer</button>`}
       <button type="button" data-action="confirm-delete-grade" data-module-id="${modId}" data-unit-id="${unitId}" data-section="${section}" data-item-id="${itemId}" class="py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold" style="background-color: var(--bad-soft); color: var(--bad);">🗑 Supprimer</button>
     </div>
   `);
+}
+
+function openMoveGradeModal(modId, unitId, section, itemId) {
+  const state = app.getState();
+  const ref = findModuleRef(modId, state);
+  const unit = ref?.module?.units?.find((u) => u.id === unitId);
+  const arr = getSectionArray(unit, section);
+  const item = arr?.find((x) => x.id === itemId);
+  if (!ref || !unit || !item) return;
+  if (ref.module.completed || unit[sectionKeys(section).locked]) {
+    showToast('Impossible de déplacer une note depuis une section verrouillée ou un module terminé', 'bad');
+    return;
+  }
+
+  const sem = getActiveSemester(state);
+  const mods = sem ? (sem.modules || []) : [];
+  const options = [];
+  for (const mod of mods) {
+    if (mod.completed) continue;
+    for (const u of (mod.units || [])) {
+      for (const sec of ['course', 'lab', 'exam']) {
+        const k = sectionKeys(sec);
+        const locked = !!u[k.locked];
+        const weight = Number(u[k.weightKey]) || 0;
+        const hasGrades = (u[k.grades] || []).length > 0;
+        if (locked) continue;
+        // allow destination sections that are active (weight>0) or already used
+        if (weight <= 0 && !hasGrades) continue;
+        if (mod.id === modId && u.id === unitId && sec === section) continue;
+        const secLabel = sec === 'course' ? 'Cours' : sec === 'lab' ? 'Laboratoires' : 'Examen';
+        options.push({
+          value: `${mod.id}::${u.id}::${sec}`,
+          label: `${mod.code || mod.name} · ${u.code || u.name} · ${secLabel}`,
+        });
+      }
+    }
+  }
+
+  openModal(`
+    <h3 class="text-base font-bold">Déplacer « ${escapeHtml(item.title)} »</h3>
+    <p class="text-xs mt-1" style="color: var(--text-muted);">Choisis l'unité et la section de destination.</p>
+    <form id="move-grade-form" class="mt-4 space-y-3">
+      <div>
+        <label class="block text-xs font-semibold mb-1" style="color: var(--text-muted);">Destination</label>
+        <select name="dest" class="t-input w-full px-3 py-2 rounded-xl text-sm" ${options.length === 0 ? 'disabled' : ''}>
+          ${options.length === 0
+            ? `<option value="">Aucune destination disponible</option>`
+            : options.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="pt-3 flex flex-col-reverse sm:flex-row justify-end gap-2">
+        <button type="button" data-action="close-modal" class="t-btn-subtle px-4 py-2.5 rounded-xl text-xs font-semibold">Annuler</button>
+        <button type="submit" class="t-btn-accent px-4 py-2.5 rounded-xl text-xs font-semibold" ${options.length === 0 ? 'disabled' : ''}>Déplacer</button>
+      </div>
+    </form>
+  `);
+
+  const form = document.getElementById('move-grade-form');
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const dest = String(fd.get('dest') || '');
+    const [dstModId, dstUnitId, dstSection] = dest.split('::');
+    if (!dstModId || !dstUnitId || !dstSection) return;
+    closeModal();
+    moveGrade({ moduleId: modId, unitId, section, itemId }, dstModId, dstUnitId, dstSection);
+  });
 }
 
 function confirmDeleteGrade(modId, unitId, section, itemId) {

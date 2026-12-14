@@ -248,3 +248,27 @@ input[type="range"].sim-slider::-moz-range-thumb {
   color: var(--text-muted);
   font-weight: 600;
 }
+
+/* Drag & drop grades */
+.grade-tile[draggable="true"] { cursor: grab; }
+.grade-tile[draggable="true"]:active { cursor: grabbing; }
+.grade-tile.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.97);
+  cursor: grabbing;
+}
+.section-card.drop-target-active {
+  border-color: var(--accent) !important;
+  background-color: var(--accent-soft) !important;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.unit-header-row.drop-target-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background-color: var(--accent-soft) !important;
+}
+/* Prevent child elements from stealing dragleave/hover flicker */
+.section-card.drop-target-active * ,
+.unit-header-row.drop-target-active * {
+  pointer-events: none;
+}
